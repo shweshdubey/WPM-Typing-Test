@@ -1,208 +1,465 @@
-import curses
-from curses import wrapper
+import tkinter as tk
+from tkinter import messagebox
 import time
 import random
 
 
-def start_screen(stdscr):
-    stdscr.clear()
-    stdscr.addstr(0, 0, "Welcome to the Speed Typing Test!")
-    stdscr.addstr(1, 0, "Press any key to begin!")
-    stdscr.refresh()
-    stdscr.getch()
+# ─────────────────────────────────────────────
+# SETTINGS
+# ─────────────────────────────────────────────
+
+BG_COLOR = "#0f1117"
+TEXT_COLOR = "#ffffff"
+CORRECT_COLOR = "#00ff88"
+WRONG_COLOR = "#ff4d4d"
+NOT_TYPED_COLOR = "#777777"
+ACCENT_COLOR = "#00aaff"
 
 
-def display_text(stdscr, target, current, wpm=0):
-    for i, char in enumerate(target):
-
-        # Not typed yet
-        if i >= len(current):
-            color = curses.color_pair(3)
-
-        # Correct
-        elif current[i] == char:
-            color = curses.color_pair(1)
-
-        # Wrong
-        else:
-            color = curses.color_pair(2)
-
-        # Draw the character
-        stdscr.addstr(0, i, char, color)
-
-    # Underline ONLY the character currently being typed
-    if len(current) < len(target):
-        i = len(current)
-        stdscr.addstr(
-            0,
-            i,
-            target[i],
-            curses.color_pair(3) | curses.A_UNDERLINE
-        )
-
-    stdscr.addstr(2, 0, f"WPM: {wpm}")
-
+# ─────────────────────────────────────────────
+# LOAD RANDOM TEXT
+# ─────────────────────────────────────────────
 
 def load_text():
     with open("text.txt", "r") as f:
         lines = f.readlines()
-        return random.choice(lines).strip()
+
+    return random.choice(lines).strip()
 
 
-def wpm_test(stdscr):
-    target_text = load_text()
-    current_text = []
+# ─────────────────────────────────────────────
+# MAIN APP
+# ─────────────────────────────────────────────
 
-    start_time = time.time()
-    wpm = 0
+class TypingTest:
 
-    stdscr.nodelay(True)
+    def __init__(self, root):
 
-    while True:
+        self.root = root
+        self.root.title("Speed Typing Test")
+        self.root.geometry("1000x550")
+        self.root.configure(bg=BG_COLOR)
 
-        time_elapsed = max(time.time() - start_time, 1)
+        self.target_text = ""
+        self.current_text = ""
+        self.start_time = None
+        self.test_running = False
 
+        self.create_gui()
+        self.start_test()
+
+
+    # ─────────────────────────────────────────
+    # GUI
+    # ─────────────────────────────────────────
+
+    def create_gui(self):
+
+        # Title
+        self.title_label = tk.Label(
+            self.root,
+            text="SPEED TYPING TEST",
+            font=("Arial", 28, "bold"),
+            fg=ACCENT_COLOR,
+            bg=BG_COLOR
+        )
+
+        self.title_label.pack(pady=(30, 10))
+
+
+        # Subtitle
+        self.subtitle_label = tk.Label(
+            self.root,
+            text="Type the text as fast and accurately as possible",
+            font=("Arial", 12),
+            fg="#aaaaaa",
+            bg=BG_COLOR
+        )
+
+        self.subtitle_label.pack(pady=(0, 25))
+
+
+        # Typing text area
+        self.text_label = tk.Label(
+            self.root,
+            text="",
+            font=("Consolas", 18),
+            bg=BG_COLOR,
+            fg=NOT_TYPED_COLOR,
+            wraplength=900,
+            justify="left"
+        )
+
+        self.text_label.pack(
+            padx=50,
+            pady=30
+        )
+
+
+        # Hidden input field
+        self.input_box = tk.Entry(
+            self.root,
+            font=("Arial", 1),
+            bg=BG_COLOR,
+            fg=BG_COLOR,
+            insertbackground=BG_COLOR,
+            borderwidth=0
+        )
+
+        self.input_box.place(
+            x=-100,
+            y=-100
+        )
+
+
+        # Statistics frame
+        stats_frame = tk.Frame(
+            self.root,
+            bg=BG_COLOR
+        )
+
+        stats_frame.pack(pady=20)
+
+
+        # WPM
+        self.wpm_label = tk.Label(
+            stats_frame,
+            text="WPM: 0",
+            font=("Arial", 18, "bold"),
+            fg=CORRECT_COLOR,
+            bg=BG_COLOR
+        )
+
+        self.wpm_label.pack(
+            side="left",
+            padx=30
+        )
+
+
+        # Accuracy
+        self.accuracy_label = tk.Label(
+            stats_frame,
+            text="Accuracy: 0%",
+            font=("Arial", 18, "bold"),
+            fg=ACCENT_COLOR,
+            bg=BG_COLOR
+        )
+
+        self.accuracy_label.pack(
+            side="left",
+            padx=30
+        )
+
+
+        # Buttons frame
+        button_frame = tk.Frame(
+            self.root,
+            bg=BG_COLOR
+        )
+
+        button_frame.pack(pady=20)
+
+
+        # Restart button
+        self.restart_button = tk.Button(
+            button_frame,
+            text="Restart",
+            font=("Arial", 12, "bold"),
+            bg=ACCENT_COLOR,
+            fg="white",
+            activebackground="#0088cc",
+            activeforeground="white",
+            relief="flat",
+            padx=25,
+            pady=10,
+            command=self.start_test
+        )
+
+        self.restart_button.pack(
+            side="left",
+            padx=10
+        )
+
+
+        # Exit button
+        self.exit_button = tk.Button(
+            button_frame,
+            text="Exit",
+            font=("Arial", 12, "bold"),
+            bg="#333333",
+            fg="white",
+            activebackground="#444444",
+            activeforeground="white",
+            relief="flat",
+            padx=25,
+            pady=10,
+            command=self.root.destroy
+        )
+
+        self.exit_button.pack(
+            side="left",
+            padx=10
+        )
+
+
+        # Keyboard binding
+        self.root.bind(
+            "<Key>",
+            self.handle_key
+        )
+
+
+    # ─────────────────────────────────────────
+    # START TEST
+    # ─────────────────────────────────────────
+
+    def start_test(self):
+
+        self.target_text = load_text()
+
+        self.current_text = ""
+
+        self.start_time = None
+
+        self.test_running = True
+
+        self.wpm_label.config(
+            text="WPM: 0"
+        )
+
+        self.accuracy_label.config(
+            text="Accuracy: 0%"
+        )
+
+        self.update_display()
+
+        self.root.focus_force()
+
+
+    # ─────────────────────────────────────────
+    # HANDLE KEYBOARD INPUT
+    # ─────────────────────────────────────────
+
+    def handle_key(self, event):
+
+        if not self.test_running:
+            return
+
+
+        # Start timer when first key is pressed
+        if self.start_time is None:
+            self.start_time = time.time()
+
+
+        # Backspace
+        if event.keysym == "BackSpace":
+
+            if self.current_text:
+                self.current_text = self.current_text[:-1]
+
+
+        # Ignore special keys
+        elif len(event.char) == 1:
+
+            if len(self.current_text) < len(self.target_text):
+
+                self.current_text += event.char
+
+
+        # Update screen
+        self.update_display()
+
+
+        # Check if test is complete
+        if self.current_text == self.target_text:
+
+            self.finish_test()
+
+            return
+
+
+        # Continue updating WPM
+        self.update_stats()
+
+
+    # ─────────────────────────────────────────
+    # DISPLAY TEXT
+    # ─────────────────────────────────────────
+
+    def update_display(self):
+
+        # Delete old text
+        for widget in self.text_label.winfo_children():
+            widget.destroy()
+
+
+        # Create a frame for characters
+        frame = tk.Frame(
+            self.text_label,
+            bg=BG_COLOR
+        )
+
+        frame.pack()
+
+
+        for i, char in enumerate(self.target_text):
+
+            # Character has not been typed
+            if i >= len(self.current_text):
+
+                color = NOT_TYPED_COLOR
+
+            # Character is correct
+            elif self.current_text[i] == char:
+
+                color = CORRECT_COLOR
+
+            # Character is wrong
+            else:
+
+                color = WRONG_COLOR
+
+
+            # Current character
+            if i == len(self.current_text):
+
+                label = tk.Label(
+                    frame,
+                    text=char,
+                    font=("Consolas", 18, "underline"),
+                    fg=NOT_TYPED_COLOR,
+                    bg=BG_COLOR
+                )
+
+            else:
+
+                label = tk.Label(
+                    frame,
+                    text=char,
+                    font=("Consolas", 18),
+                    fg=color,
+                    bg=BG_COLOR
+                )
+
+
+            label.pack(
+                side="left"
+            )
+
+
+    # ─────────────────────────────────────────
+    # CALCULATE STATISTICS
+    # ─────────────────────────────────────────
+
+    def update_stats(self):
+
+        if self.start_time is None:
+            return
+
+
+        elapsed = max(
+            time.time() - self.start_time,
+            1
+        )
+
+
+        # WPM formula
         wpm = round(
-            (len(current_text) / (time_elapsed / 60)) / 5
+            (len(self.current_text) / 5)
+            / (elapsed / 60)
         )
 
-        stdscr.clear()
 
-        display_text(
-            stdscr,
-            target_text,
-            current_text,
-            wpm
+        # Correct characters
+        correct = sum(
+            1
+            for i, char in enumerate(self.current_text)
+            if i < len(self.target_text)
+            and char == self.target_text[i]
         )
 
-        stdscr.addstr(
-            3,
-            0,
-            "Press ENTER to finish | ESC to cancel"
+
+        # Accuracy
+        accuracy = round(
+            (correct / len(self.current_text)) * 100
+        ) if self.current_text else 0
+
+
+        self.wpm_label.config(
+            text=f"WPM: {wpm}"
         )
 
-        stdscr.refresh()
-
-        # Automatically finish if entire text is typed
-        if "".join(current_text) == target_text:
-            break
-
-        try:
-            key = stdscr.getkey()
-        except:
-            continue
-
-        # ENTER = finish test
-        if key in ("\n", "\r", "KEY_ENTER"):
-            break
-
-        # ESC = cancel
-        if key == "\x1b":
-            return None
-
-        # BACKSPACE
-        if key in ("KEY_BACKSPACE", "\b", "\x7f"):
-            if current_text:
-                current_text.pop()
-
-        # Normal character
-        elif len(key) == 1 and len(current_text) < len(target_text):
-            current_text.append(key)
-
-    stdscr.nodelay(False)
-
-    # Final score
-    time_elapsed = max(time.time() - start_time, 1)
-
-    wpm = round(
-        (len(current_text) / (time_elapsed / 60)) / 5
-    )
-
-    correct = sum(
-        1 for i, char in enumerate(current_text)
-        if i < len(target_text) and char == target_text[i]
-    )
-
-    accuracy = round(
-        (correct / len(current_text)) * 100
-    ) if current_text else 0
-
-    return wpm, accuracy
-
-
-def main(stdscr):
-
-
-    # Correct = Green
-    curses.init_pair(
-        1,
-        curses.COLOR_YELLOW,
-        curses.COLOR_BLACK
-    )
-
-    # Wrong = Red
-    curses.init_pair(
-        2,
-        curses.COLOR_RED,
-        curses.COLOR_BLACK
-    )
-
-    # Not typed = White
-    curses.init_pair(
-        3,
-        curses.COLOR_WHITE,
-        curses.COLOR_BLACK
-    )
-
-    start_screen(stdscr)
-
-    while True:
-
-        result = wpm_test(stdscr)
-
-        if result is None:
-            break
-
-        wpm, accuracy = result
-
-        stdscr.clear()
-
-        stdscr.addstr(
-            0,
-            0,
-            "Typing Test Complete!"
+        self.accuracy_label.config(
+            text=f"Accuracy: {accuracy}%"
         )
 
-        stdscr.addstr(
-            2,
-            0,
-            f"WPM: {wpm}"
+
+        # Keep updating WPM every 100ms
+        self.root.after(
+            100,
+            self.update_stats
         )
 
-        stdscr.addstr(
-            3,
-            0,
+
+    # ─────────────────────────────────────────
+    # FINISH TEST
+    # ─────────────────────────────────────────
+
+    def finish_test(self):
+
+        self.test_running = False
+
+        elapsed = max(
+            time.time() - self.start_time,
+            1
+        )
+
+
+        # Final WPM
+        wpm = round(
+            (len(self.current_text) / 5)
+            / (elapsed / 60)
+        )
+
+
+        # Correct characters
+        correct = sum(
+            1
+            for i, char in enumerate(self.current_text)
+            if i < len(self.target_text)
+            and char == self.target_text[i]
+        )
+
+
+        # Final accuracy
+        accuracy = round(
+            (correct / len(self.current_text)) * 100
+        )
+
+
+        self.wpm_label.config(
+            text=f"WPM: {wpm}"
+        )
+
+        self.accuracy_label.config(
+            text=f"Accuracy: {accuracy}%"
+        )
+
+
+        messagebox.showinfo(
+            "Test Complete",
+            f"Typing Test Complete!\n\n"
+            f"WPM: {wpm}\n"
             f"Accuracy: {accuracy}%"
         )
 
-        stdscr.addstr(
-            5,
-            0,
-            "Press any key to try again."
-        )
 
-        stdscr.addstr(
-            6,
-            0,
-            "Press ESC to exit."
-        )
+# ─────────────────────────────────────────────
+# RUN APPLICATION
+# ─────────────────────────────────────────────
 
-        stdscr.refresh()
+root = tk.Tk()
 
-        key = stdscr.getkey()
+app = TypingTest(root)
 
-        if key == "\x1b":
-            break
-
-
-wrapper(main)
+root.mainloop()
